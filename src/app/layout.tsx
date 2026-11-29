@@ -1,25 +1,33 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Be_Vietnam_Pro } from "next/font/google";
+import { BRAND, SITE_DESCRIPTION, SITE_URL } from "@/lib/site/config";
 import "./globals.css";
-import { SiteChrome } from "@/components/site/SiteChrome";
-import { Providers } from "@/app/providers";
+
+const font = Be_Vietnam_Pro({
+  subsets: ["vietnamese", "latin"],
+  // Ít độ đậm để giảm số file font phải tải (nhanh hơn trên 4G)
+  weight: ["400", "600", "800"],
+  variable: "--font-sans",
+  display: "swap"
+});
 
 export const metadata: Metadata = {
-  title: "VietnamAI — AI Chatbot cho doanh nghiệp Việt Nam",
-  description: "Giải pháp AI Chatbot hàng đầu cho doanh nghiệp Việt Nam. Tự động hóa chăm sóc khách hàng 24/7, tăng doanh thu, giảm chi phí. Công nghệ AI hiểu tiếng Việt.",
-  icons: {
-    icon: '/images/logo.png',
-  },
+  metadataBase: new URL(SITE_URL),
+  title: { default: BRAND, template: `%s | ${BRAND}` },
+  description: SITE_DESCRIPTION
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#000000"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi">
-      <body>
-        <Providers>
-          <SiteChrome>{children}</SiteChrome>
-        </Providers>
-      </body>
+    <html lang="vi" className={font.variable}>
+      <body>{children}</body>
     </html>
   );
 }
-

@@ -4,185 +4,154 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Spinner } from "@/components/ui/Spinner";
+import { Check, Field, Notice, RowActions, useContentTable } from "@/components/admin/ui";
+import { AiLogo } from "@/components/products/AiLogo";
 import { slugify } from "@/lib/slug";
-import {
-  adminDeleteCategory,
-  adminListCategories,
-  adminUpsertCategory
-} from "@/lib/supabase/adminQueries";
+import { uploadImage } from "@/lib/supabase/storage";
 import type { Category } from "@/types/domain";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+
+const EMPTY = { id: "", name: "", slug: "", logo_url: "", is_active: true };
 
 export default function Page() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<Category[]>([]);
+  const table = useContentTable<Category>("categories");
+  const [form, setForm] = useState(EMPTY);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const [editId, setEditId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-
-  const canSave = useMemo(
-    () => name.trim().length > 0 && slug.trim().length > 0,
-    [name, slug]
-  );
-
-  async function load() {
-    setLoading(true);
-    setError(null);
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setUploadError(null);
     try {
-      const data = await adminListCategories();
-      setRows(data);
+      const { publicUrl } = await uploadImage(file, "logos");
+      setForm((f) => ({ ...f, logo_url: publicUrl }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không tải được dữ liệu");
+      setUploadError(e instanceof Error ? e.message : "Upload thất bại");
     } finally {
-      setLoading(false);
+      setUploading(false);
     }
   }
 
-  useEffect(() => {
-    void load();
-  }, []);
-
-  function startCreate() {
-    setEditId(null);
-    setName("");
-    setSlug("");
-  }
-
-  function startEdit(c: Category) {
-    setEditId(c.id);
-    setName(c.name);
-    setSlug(c.slug);
-  }
-
-  async function onSave() {
-    if (!canSave) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await adminUpsertCategory({
-        id: editId ?? undefined,
-        name: name.trim(),
-        slug: slug.trim()
-      });
-      await load();
-      startCreate();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Lưu thất bại");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function onDelete(id: string) {
-    if (!confirm("Xóa thể loại này?")) return;
-    setError(null);
-    try {
-      await adminDeleteCategory(id);
-      await load();
-      if (editId === id) startCreate();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Xóa thất bại");
-    }
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const { id, ...values } = form;
+    const ok = await table.save({
+      ...values,
+      id: id || undefined,
+      sort_order: id ? undefined : table.nextSortOrder
+    });
+    if (ok) setForm(EMPTY);
   }
 
   return (
     <div className="space-y-4">
       <Card className="p-5">
-        <div className="text-lg font-semibold text-zinc-50">Thể loại</div>
-        <div className="mt-2 text-sm text-zinc-300">
-          Quản lý thể loại để filter sản phẩm ở trang khách hàng.
-        </div>
+        <h1 className="text-lg font-semibold text-zinc-50">AI (danh mục)</h1>
+        <p className="mt-2 text-sm text-zinc-300">
+          Mỗi AI là một tab lọc và một trang riêng <code>/san-pham/&lt;slug&gt;</code> để chạy quảng cáo. Ẩn AI thì
+          các gói của AI đó cũng ẩn.
+        </p>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+      <Notice error={table.error} success={table.success} />
+
+      <div className="grid gap-4 xl:grid-cols-[1fr_360px] xl:items-start">
         <Card className="p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="text-sm font-semibold text-zinc-50">Danh sách</div>
-            <Button variant="outline" onClick={startCreate}>
+            <Button variant="outline" onClick={() => setForm(EMPTY)}>
               + Thêm mới
             </Button>
           </div>
 
-          <div className="mt-4">
-            {loading ? (
+          <div className="mt-4 space-y-2">
+            {table.loading ? (
               <div className="flex items-center gap-2 text-sm text-zinc-300">
                 <Spinner /> Đang tải…
               </div>
-            ) : rows.length === 0 ? (
-              <div className="text-sm text-zinc-300">Chưa có thể loại.</div>
+            ) : table.rows.length === 0 ? (
+              <div className="text-sm text-zinc-300">Chưa có AI nào.</div>
             ) : (
-              <div className="space-y-2">
-                {rows.map((c) => (
+              table.rows.map((c, index) => {
+                const active = c.is_active ?? true;
+                return (
                   <div
                     key={c.id}
+                    data-testid="admin-row"
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2"
                   >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-zinc-100">
-                        {c.name}
+                    <div className={active ? "flex min-w-0 items-center gap-3" : "flex min-w-0 items-center gap-3 opacity-50"}>
+                      <AiLogo name={c.name} slug={c.slug} logoUrl={c.logo_url} size={32} />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-zinc-100">{c.name}</div>
+                        <div className="truncate text-xs text-zinc-400">
+                          {c.slug}
+                          {active ? "" : " · đang ẩn"}
+                        </div>
                       </div>
-                      <div className="truncate text-xs text-zinc-400">{c.slug}</div>
                     </div>
-                    <div className="flex gap-2">
-                      <Button variant="ghost" onClick={() => startEdit(c)}>
-                        Sửa
-                      </Button>
-                      <Button variant="outline" onClick={() => void onDelete(c.id)}>
-                        Xóa
-                      </Button>
-                    </div>
+                    <RowActions
+                      active={active}
+                      busy={table.busy}
+                      first={index === 0}
+                      last={index === table.rows.length - 1}
+                      canSort
+                      onMove={(step) => table.move(c.id, step)}
+                      onToggle={() => void table.toggle(c)}
+                      onEdit={() =>
+                        setForm({ id: c.id, name: c.name, slug: c.slug, logo_url: c.logo_url ?? "", is_active: active })
+                      }
+                      onDelete={() => {
+                        if (confirm(`Xóa "${c.name}"? Các gói thuộc AI này sẽ không còn danh mục.`)) {
+                          void table.remove(c.id);
+                        }
+                      }}
+                    />
                   </div>
-                ))}
-              </div>
+                );
+              })
             )}
           </div>
         </Card>
 
         <Card className="p-5">
-          <div className="text-sm font-semibold text-zinc-50">
-            {editId ? "Sửa thể loại" : "Thêm thể loại"}
-          </div>
-
-          <div className="mt-4 space-y-3">
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Tên</div>
+          <h2 className="text-sm font-semibold text-zinc-50">{form.id ? "Sửa AI" : "Thêm AI"}</h2>
+          <form className="mt-4 space-y-3" onSubmit={onSubmit}>
+            <Field label="Tên *">
               <Input
-                value={name}
+                required
+                value={form.name}
+                placeholder="ChatGPT"
                 onChange={(e) => {
-                  const v = e.target.value;
-                  setName(v);
-                  if (!editId) setSlug(slugify(v));
+                  const name = e.target.value;
+                  setForm((f) => ({ ...f, name, slug: f.id ? f.slug : slugify(name) }));
                 }}
-                placeholder="VD: Chatbot CSKH"
               />
-            </div>
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Slug</div>
-              <Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} />
-            </div>
-
-            {error ? (
-              <div className="rounded-xl border border-lacquer-400/30 bg-lacquer-500/10 px-3 py-2 text-xs text-lacquer-200">
-                {error}
-              </div>
-            ) : null}
-
-            <Button className="w-full" onClick={() => void onSave()} disabled={!canSave || saving}>
-              {saving ? (
+            </Field>
+            <Field label="Slug (đường dẫn) *" hint="Đổi slug sẽ làm hỏng link quảng cáo cũ.">
+              <Input required value={form.slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) })} />
+            </Field>
+            <Field label="Logo (nên dùng SVG)">
+              <Input type="file" accept="image/svg+xml,image/png,image/webp,image/jpeg" onChange={(e) => void onFile(e.target.files?.[0])} />
+            </Field>
+            <Field label="Logo URL">
+              <Input value={form.logo_url} onChange={(e) => setForm({ ...form, logo_url: e.target.value })} />
+            </Field>
+            <Check label="Hiện trên web" checked={form.is_active} onChange={(v) => setForm({ ...form, is_active: v })} />
+            <Notice error={uploadError ?? table.error} />
+            <Button className="w-full" type="submit" disabled={!form.name.trim() || table.busy || uploading}>
+              {table.busy || uploading ? (
                 <>
-                  <Spinner /> Đang lưu…
+                  <Spinner /> Đang xử lý…
                 </>
               ) : (
                 "Lưu"
               )}
             </Button>
-          </div>
+          </form>
         </Card>
       </div>
     </div>
   );
 }
-

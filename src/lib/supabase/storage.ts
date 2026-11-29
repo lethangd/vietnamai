@@ -1,15 +1,8 @@
-function getAdminToken(): string | null {
-  if (typeof window === "undefined") return null;
-  const storedToken = localStorage.getItem("vietnamai_admin_token");
-  const expiresAt = localStorage.getItem("vietnamai_admin_expires");
-  if (!storedToken || !expiresAt) return null;
-  if (parseInt(expiresAt, 10) <= Date.now()) return null;
-  return storedToken;
-}
+import { getAdminToken } from "@/lib/admin/AdminAuthProvider";
 
-export async function uploadProductImage(file: File, productId: string) {
+export async function uploadImage(file: File, folder: "logos" | "testimonials") {
   const form = new FormData();
-  form.set("productId", productId);
+  form.set("folder", folder);
   form.set("file", file);
 
   const token = getAdminToken();
@@ -18,8 +11,8 @@ export async function uploadProductImage(file: File, productId: string) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch("/api/admin/products/upload", { 
-    method: "POST", 
+  const res = await fetch("/api/admin/products/upload", {
+    method: "POST",
     body: form,
     headers,
   });
@@ -27,4 +20,3 @@ export async function uploadProductImage(file: File, productId: string) {
   if (!res.ok) throw new Error(json?.error ?? "Upload thất bại");
   return json.data as { publicUrl: string; path: string };
 }
-

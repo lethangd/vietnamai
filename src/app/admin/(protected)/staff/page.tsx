@@ -11,6 +11,7 @@ type StaffRow = {
   email: string | null;
   created_at: string;
   display_name: string | null;
+  can_edit: boolean;
 };
 
 function getAdminToken(): string | null {
@@ -112,6 +113,23 @@ export default function Page() {
     }
   }
 
+  async function setEditor(id: string, canEdit: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await adminFetchJson("/api/admin/staff", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "set_editor", id, can_edit: canEdit })
+      });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Đổi quyền thất bại");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function resetPassword(id: string) {
     const newPass = prompt("Nhập mật khẩu mới cho staff:");
     if (!newPass) return;
@@ -156,6 +174,7 @@ export default function Page() {
         <div className="text-lg font-semibold text-zinc-50">Tài khoản staff</div>
         <div className="mt-2 text-sm text-zinc-300">
           Admin quản lý user trong Supabase Auth (create/reset/delete) + cập nhật display name trong `profiles`.
+          Chỉ tài khoản có “Quyền sửa web” mới đăng nhập được /admin để sửa sản phẩm và cấu hình.
         </div>
       </Card>
 
@@ -216,7 +235,16 @@ export default function Page() {
                   {r.id} • {new Date(r.created_at).toLocaleString("vi-VN")}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex min-h-10 items-center gap-2 px-2 text-sm text-zinc-200">
+                  <input
+                    type="checkbox"
+                    checked={r.can_edit}
+                    disabled={busy}
+                    onChange={(e) => void setEditor(r.id, e.target.checked)}
+                  />
+                  Quyền sửa web
+                </label>
                 <Button variant="ghost" onClick={() => void updateDisplayName(r.id, r.display_name)} disabled={busy}>
                   Sửa tên
                 </Button>

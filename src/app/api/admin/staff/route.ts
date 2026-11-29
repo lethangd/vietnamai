@@ -7,6 +7,7 @@ type StaffRow = {
   email: string | null;
   created_at: string;
   display_name: string | null;
+  can_edit: boolean;
 };
 
 export async function GET() {
@@ -31,7 +32,8 @@ export async function GET() {
     id: u.id,
     email: u.email ?? null,
     created_at: u.created_at,
-    display_name: displayNameById.get(u.id) ?? null
+    display_name: displayNameById.get(u.id) ?? null,
+    can_edit: u.app_metadata?.role === "staff"
   }));
 
   return NextResponse.json({ data: rows });
@@ -53,7 +55,9 @@ export async function POST(req: Request) {
     const { data, error } = await supabase.auth.admin.createUser({
       email,
       password,
-      email_confirm: true
+      email_confirm: true,
+      // role trong app_metadata: chỉ service role sửa được (dùng cho RLS và đăng nhập /admin)
+      app_metadata: body?.can_edit === false ? {} : { role: "staff" }
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
@@ -66,6 +70,17 @@ export async function POST(req: Request) {
       if (updErr) return NextResponse.json({ error: updErr.message }, { status: 400 });
     }
 
+    return NextResponse.json({ ok: true });
+  }
+
+  // Cấp / thu quyền sửa web
+  if (body?.type === "set_editor") {
+    const id = String(body?.id ?? "");
+    if (!id) return NextResponse.json({ error: "missing id" }, { status: 400 });
+    const { error } = await supabase.auth.admin.updateUserById(id, {
+      app_metadata: { role: body?.can_edit ? "staff" : null }
+    });
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true });
   }
 

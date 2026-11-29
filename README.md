@@ -1,5 +1,9 @@
 # VietnamAI 🇻🇳
 
+> **Web v1 (giao diện bán hàng mới):** cách triển khai, biến môi trường và việc cần chốt nằm ở [docs/V1_SETUP.md](docs/V1_SETUP.md). Các mô tả giao diện bên dưới là của phiên bản cũ.
+
+---
+
 **Giải pháp AI Chatbot cho doanh nghiệp Việt Nam**  
 Landing page + Dashboard bán AI Chatbot với thiết kế **đẳng cấp quốc gia**.
 

@@ -1,7 +1,12 @@
+export type PlanType = "private" | "shared" | "api";
+
 export type Category = {
   id: string;
   name: string;
   slug: string;
+  logo_url: string | null;
+  sort_order: number;
+  is_active: boolean;
   created_at: string;
 };
 
@@ -9,26 +14,58 @@ export type Product = {
   id: string;
   name: string;
   slug: string;
-  quantity: number;
   category_id: string | null;
-  price_vnd: number;
-  discount_percent: number;
-  description_html: string;
-  image_url: string | null;
-  image_path: string | null;
-  features: string[] | null;
+  code: string | null;
+  plan_type: PlanType | null;
+  duration_label: string | null;
+  /** null = "Liên hệ để báo giá" */
+  price_from_vnd: number | null;
+  original_price_vnd: number | null;
+  highlights: string[];
+  badge: string | null;
+  is_featured: boolean;
+  is_active: boolean;
+  sort_order: number;
   created_at: string;
-  updated_at: string;
 };
 
-export type Settings = {
-  id: number;
-  zalo_url: string | null;
-  telegram_url: string | null;
+export type ZaloNumber = {
+  /** Số điện thoại hoặc ID Zalo OA */
+  number: string;
+  /** Ca trực "HH:mm" (tuỳ chọn). Bỏ trống = trực cả ngày */
+  from?: string;
+  to?: string;
+};
+
+export type SupportHours = { start: string; end: string };
+export type Stat = { value: string; label: string };
+export type FaqItem = { question: string; answer: string };
+export type Policies = { warranty: string; refund: string; payment: string; privacy: string };
+
+export type SiteSettings = {
+  zalo_numbers: ZaloNumber[];
+  telegram_username: string | null;
+  support_hours: SupportHours;
+  message_template: string;
+  message_template_general: string;
+  stats: Stat[];
+  slogan: string;
+  hero_title: string;
+  phone: string | null;
+  email: string | null;
   facebook_url: string | null;
   tiktok_url: string | null;
-  gifts_html: string[] | null;
-  updated_at: string;
+  faq: FaqItem[];
+  policies: Policies;
+  gifts_html: string[];
+};
+
+export type Testimonial = {
+  id: string;
+  image_url: string;
+  caption: string | null;
+  sort_order: number;
+  is_active: boolean;
 };
 
 export type Order = {
@@ -57,4 +94,3 @@ export type Profile = {
   display_name: string | null;
   created_at: string;
 };
-

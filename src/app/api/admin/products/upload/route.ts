@@ -1,36 +1,36 @@
-import { requireAdmin } from "@/lib/admin/requireAdmin";
-import { getSupabaseServiceClient } from "@/lib/supabase/serviceClient";
 import { NextResponse } from "next/server";
+import { InputError, staffRoute } from "@/lib/admin/api";
+import { getSupabaseServiceClient } from "@/lib/supabase/serviceClient";
 
-export async function POST(req: Request) {
-  if (!(await requireAdmin())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+const TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/svg+xml": "svg"
+};
+const FOLDERS = ["logos", "testimonials"];
+const MAX_BYTES = 4 * 1024 * 1024;
 
+/** Tải ảnh (logo AI, ảnh phản hồi) lên bucket product-images */
+export const POST = staffRoute(async (req) => {
   const form = await req.formData().catch(() => null);
-  if (!form) return NextResponse.json({ error: "invalid form" }, { status: 400 });
+  if (!form) throw new InputError("invalid form");
 
-  const productId = String(form.get("productId") ?? "");
+  const folder = String(form.get("folder") ?? "");
   const file = form.get("file");
-  if (!productId) return NextResponse.json({ error: "missing productId" }, { status: 400 });
-  if (!file || !(file instanceof File)) {
-    return NextResponse.json({ error: "missing file" }, { status: 400 });
-  }
+  if (!FOLDERS.includes(folder)) throw new InputError("Thư mục không hợp lệ");
+  if (!(file instanceof File)) throw new InputError("Thiếu file");
+  const ext = TYPES[file.type];
+  if (!ext) throw new InputError("Chỉ nhận ảnh PNG, JPG, WebP hoặc SVG");
+  if (file.size > MAX_BYTES) throw new InputError("Ảnh tối đa 4MB");
 
-  const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-  const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-  const path = `products/${productId}/${Date.now()}_${safeName}.${ext}`.replace(
-    /\.([a-z0-9]+)\.([a-z0-9]+)$/i,
-    ".$2"
-  );
-
+  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
   const supabase = getSupabaseServiceClient();
-  const bytes = new Uint8Array(await file.arrayBuffer());
-
-  const { error: uploadError } = await supabase.storage
+  const { error } = await supabase.storage
     .from("product-images")
-    .upload(path, bytes, { upsert: true, contentType: file.type });
-  if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 400 });
+    .upload(path, new Uint8Array(await file.arrayBuffer()), { contentType: file.type });
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
   const { data } = supabase.storage.from("product-images").getPublicUrl(path);
   return NextResponse.json({ data: { publicUrl: data.publicUrl, path } });
-}
-
+});

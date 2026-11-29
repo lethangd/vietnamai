@@ -13,7 +13,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition " +
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl font-medium transition " +
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300/70 " +
     "disabled:pointer-events-none disabled:opacity-60";
 

@@ -1,9 +1,15 @@
 import crypto from "node:crypto";
 
+export type AdminRole = "admin" | "staff";
+
 export type AdminPayload = {
   email: string;
   iat: number; // issued at (unix seconds)
   exp?: number; // expiration (unix seconds)
+  /** Không có role = admin chủ shop (đăng nhập bằng ENV) */
+  role?: AdminRole;
+  /** ID user Supabase Auth, chỉ có với staff */
+  sub?: string;
 };
 
 function b64url(input: Buffer | string) {
@@ -41,15 +47,14 @@ export function verifyAdminSession(token: string, secret: string): AdminPayload 
   try {
     const parsed = JSON.parse(Buffer.from(b64urlDecodeToBuffer(body)).toString("utf8")) as AdminPayload;
     if (!parsed?.email || !parsed?.iat) return null;
-    
+
     // Kiểm tra token đã hết hạn chưa
     if (parsed.exp && parsed.exp < Math.floor(Date.now() / 1000)) {
       return null; // Token đã hết hạn
     }
-    
+
     return parsed;
   } catch {
     return null;
   }
 }
-

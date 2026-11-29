@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Drum Corner - Họa tiết góc trống đồng
  * Dùng để trang trí góc card featured

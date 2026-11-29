@@ -5,366 +5,239 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Spinner } from "@/components/ui/Spinner";
-import { formatVnd } from "@/lib/money";
+import { Check, Field, fieldClass, Notice, RowActions, TextArea, useContentTable } from "@/components/admin/ui";
+import { formatPrice, PLAN_LABELS } from "@/lib/catalog/format";
+import { normalizeProduct } from "@/lib/catalog/normalize";
 import { slugify } from "@/lib/slug";
-import {
-  adminDeleteProduct,
-  adminListCategories,
-  adminListProducts,
-  adminUpsertProduct
-} from "@/lib/supabase/adminQueries";
-import { uploadProductImage } from "@/lib/supabase/storage";
+import { adminListCategories } from "@/lib/supabase/adminQueries";
 import type { Category, Product } from "@/types/domain";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+
+const EMPTY = {
+  id: "",
+  name: "",
+  slug: "",
+  category_id: "",
+  code: "",
+  plan_type: "",
+  duration_label: "1 tháng",
+  price_from_vnd: "",
+  original_price_vnd: "",
+  highlights: "",
+  badge: "",
+  is_featured: false,
+  is_active: true
+};
+type Form = typeof EMPTY;
+
+const digits = (value: string) => value.replace(/\D/g, "");
 
 export default function Page() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const table = useContentTable<Product>("products");
   const [categories, setCategories] = useState<Category[]>([]);
-  const [rows, setRows] = useState<Product[]>([]);
+  const [form, setForm] = useState<Form>(EMPTY);
   const [q, setQ] = useState("");
 
-  const [editId, setEditId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const [quantity, setQuantity] = useState<number>(0);
-  const [categoryId, setCategoryId] = useState<string>("");
-  const [price, setPrice] = useState<number>(0);
-  const [discount, setDiscount] = useState<number>(0);
-  const [descriptionHtml, setDescriptionHtml] = useState<string>("");
-  const [imageUrl, setImageUrl] = useState<string>("");
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [features, setFeatures] = useState<string[]>([]);
-  const [newFeature, setNewFeature] = useState<string>("");
-
-  const canSave = useMemo(() => {
-    return name.trim().length > 0 && slug.trim().length > 0;
-  }, [name, slug]);
-
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter((p) => `${p.name} ${p.slug}`.toLowerCase().includes(needle));
-  }, [q, rows]);
-
-  async function load() {
-    setLoading(true);
-    setError(null);
-    try {
-      const [cats, products] = await Promise.all([adminListCategories(), adminListProducts()]);
-      setCategories(cats);
-      setRows(products);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Không tải được dữ liệu");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    void load();
+    adminListCategories()
+      .then(setCategories)
+      .catch(() => setCategories([]));
   }, []);
 
-  function startCreate() {
-    setEditId(null);
-    setName("");
-    setSlug("");
-    setQuantity(0);
-    setCategoryId("");
-    setPrice(0);
-    setDiscount(0);
-    setDescriptionHtml("<p></p>");
-    setImageUrl("");
-    setImageFile(null);
-    setFeatures([]);
-    setNewFeature("");
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const needle = q.trim().toLowerCase();
+  const visible = needle
+    ? table.rows.filter((p) => `${p.name} ${p.code ?? ""}`.toLowerCase().includes(needle))
+    : table.rows;
+
+  function startEdit(row: Product) {
+    const p = normalizeProduct(row);
+    setForm({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      category_id: p.category_id ?? "",
+      code: p.code ?? "",
+      plan_type: p.plan_type ?? "",
+      duration_label: p.duration_label ?? "",
+      price_from_vnd: p.price_from_vnd ? String(p.price_from_vnd) : "",
+      original_price_vnd: p.original_price_vnd ? String(p.original_price_vnd) : "",
+      highlights: p.highlights.join("\n"),
+      badge: p.badge ?? "",
+      is_featured: p.is_featured,
+      is_active: p.is_active
+    });
   }
 
-  function startEdit(p: Product) {
-    setEditId(p.id);
-    setName(p.name);
-    setSlug(p.slug);
-    setQuantity(p.quantity);
-    setCategoryId(p.category_id ?? "");
-    setPrice(p.price_vnd);
-    setDiscount(p.discount_percent);
-    setDescriptionHtml(p.description_html ?? "");
-    setImageUrl(p.image_url ?? "");
-    setImageFile(null);
-    setFeatures(p.features ?? []);
-    setNewFeature("");
+  function autoSlug() {
+    const base = slugify(`${form.name} ${form.code || form.duration_label}`);
+    const taken = new Set(table.rows.map((p) => p.slug));
+    let slug = base;
+    for (let i = 2; taken.has(slug); i += 1) slug = `${base}-${i}`;
+    return slug;
   }
 
-  async function onSave() {
-    if (!canSave) return;
-    setSaving(true);
-    setError(null);
-    try {
-      // Nếu có file ảnh, upload trước
-      let finalImageUrl = imageUrl || null;
-      let finalImagePath: string | null = null;
-
-      if (imageFile) {
-        // Upload ảnh (dùng ID tạm nếu tạo mới)
-        const tempId = editId || crypto.randomUUID();
-        const uploaded = await uploadProductImage(imageFile, tempId);
-        finalImageUrl = uploaded.publicUrl;
-        finalImagePath = uploaded.path;
-      }
-
-      // Sau đó lưu sản phẩm với tất cả fields đầy đủ
-      await adminUpsertProduct({
-        id: editId ?? undefined,
-        name: name.trim(),
-        slug: slug.trim(),
-        quantity,
-        category_id: categoryId || null,
-        price_vnd: price,
-        discount_percent: discount,
-        description_html: descriptionHtml,
-        image_url: finalImageUrl,
-        image_path: finalImagePath,
-        features: features.length > 0 ? features : null
-      });
-
-      await load();
-      startCreate();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Lưu thất bại");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function onDelete(id: string) {
-    if (!confirm("Xóa sản phẩm này?")) return;
-    setError(null);
-    try {
-      await adminDeleteProduct(id);
-      await load();
-      if (editId === id) startCreate();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Xóa thất bại");
-    }
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const { id, highlights, ...values } = form;
+    const ok = await table.save({
+      ...values,
+      id: id || undefined,
+      slug: form.slug || autoSlug(),
+      highlights: highlights.split("\n"),
+      sort_order: id ? undefined : table.nextSortOrder
+    });
+    if (ok) setForm(EMPTY);
   }
 
   return (
     <div className="space-y-4">
       <Card className="p-5">
-        <div className="text-lg font-semibold text-zinc-50">Sản phẩm</div>
-        <div className="mt-2 text-sm text-zinc-300">
-          Mô tả lưu dạng <span className="text-gold-200">HTML string</span>. Ảnh upload lên
-          Supabase Storage bucket <span className="text-gold-200">product-images</span>.
-        </div>
+        <h1 className="text-lg font-semibold text-zinc-50">Sản phẩm</h1>
+        <p className="mt-2 text-sm text-zinc-300">
+          Để trống “Giá từ” thì web hiện “Liên hệ để báo giá”. Sản phẩm đánh dấu “Nổi bật” được hiện ở trang chủ.
+        </p>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
+      <Notice error={table.error} success={table.success} />
+
+      <div className="grid gap-4 xl:grid-cols-[1fr_380px] xl:items-start">
         <Card className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm font-semibold text-zinc-50">Danh sách</div>
+            <div className="text-sm font-semibold text-zinc-50">Danh sách ({table.rows.length})</div>
             <div className="flex gap-2">
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm…" className="w-56" />
-              <Button variant="outline" onClick={startCreate}>
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm…" aria-label="Tìm" className="w-48" />
+              <Button variant="outline" onClick={() => setForm(EMPTY)}>
                 + Thêm mới
               </Button>
             </div>
           </div>
 
-          <div className="mt-4">
-            {loading ? (
+          <div className="mt-4 space-y-2">
+            {table.loading ? (
               <div className="flex items-center gap-2 text-sm text-zinc-300">
                 <Spinner /> Đang tải…
               </div>
-            ) : filtered.length === 0 ? (
+            ) : visible.length === 0 ? (
               <div className="text-sm text-zinc-300">Chưa có sản phẩm.</div>
             ) : (
-              <div className="space-y-2">
-                {filtered.map((p) => {
-                  const cat = categories.find((c) => c.id === p.category_id)?.name ?? "Khác";
-                  return (
-                    <div
-                      key={p.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-zinc-100">{p.name}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <Badge>{cat}</Badge>
-                          {p.discount_percent > 0 ? (
-                            <Badge className="border-gold-400/30 bg-gold-400/10 text-gold-200">
-                              -{p.discount_percent}%
-                            </Badge>
-                          ) : null}
-                          <Badge>{formatVnd(p.price_vnd)}</Badge>
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button variant="ghost" onClick={() => startEdit(p)}>
-                          Sửa
-                        </Button>
-                        <Button variant="outline" onClick={() => void onDelete(p.id)}>
-                          Xóa
-                        </Button>
+              visible.map((row, index) => {
+                const p = normalizeProduct(row);
+                const category = categories.find((c) => c.id === p.category_id)?.name ?? "Chưa gán AI";
+                return (
+                  <div
+                    key={p.id}
+                    data-testid="admin-row"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+                  >
+                    <div className={p.is_active ? "min-w-0" : "min-w-0 opacity-50"}>
+                      <div className="truncate text-sm font-semibold text-zinc-100">{p.name}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <Badge>{category}</Badge>
+                        {p.code ? <Badge>{p.code}</Badge> : null}
+                        <Badge>
+                          {p.price_from_vnd ? `Từ ${formatPrice(p.price_from_vnd)}` : "Liên hệ để báo giá"}
+                        </Badge>
+                        {p.is_featured ? (
+                          <Badge className="border-gold-400/30 bg-gold-400/10 text-gold-200">Nổi bật</Badge>
+                        ) : null}
+                        {!p.is_active ? <Badge>Đang ẩn</Badge> : null}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                    <RowActions
+                      active={p.is_active}
+                      busy={table.busy}
+                      first={index === 0}
+                      last={index === visible.length - 1}
+                      canSort={!needle}
+                      onMove={(step) => table.move(p.id, step)}
+                      onToggle={() => void table.toggle(p)}
+                      onEdit={() => startEdit(row)}
+                      onDelete={() => {
+                        if (confirm(`Xóa sản phẩm "${p.name}"?`)) void table.remove(p.id);
+                      }}
+                    />
+                  </div>
+                );
+              })
             )}
           </div>
         </Card>
 
         <Card className="p-5">
-          <div className="text-sm font-semibold text-zinc-50">
-            {editId ? "Sửa sản phẩm" : "Thêm sản phẩm"}
-          </div>
-
-          <div className="mt-4 space-y-3">
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Tên</div>
-              <Input
-                value={name}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setName(v);
-                  if (!editId) setSlug(slugify(v));
-                }}
-              />
-            </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Slug</div>
-              <Input value={slug} onChange={(e) => setSlug(slugify(e.target.value))} />
-            </div>
-
+          <h2 className="text-sm font-semibold text-zinc-50">{form.id ? "Sửa sản phẩm" : "Thêm sản phẩm"}</h2>
+          <form className="mt-4 space-y-3" onSubmit={onSubmit}>
+            <Field label="Tên gói *">
+              <Input required value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="ChatGPT Plus" />
+            </Field>
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <div className="mb-1 text-xs text-zinc-300">Số lượng</div>
+              <Field label="AI">
+                <select
+                  aria-label="AI"
+                  value={form.category_id}
+                  onChange={(e) => set("category_id", e.target.value)}
+                  className={`${fieldClass} h-10`}
+                >
+                  <option value="">(Không)</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Mã gói">
+                <Input value={form.code} onChange={(e) => set("code", e.target.value.toUpperCase())} placeholder="CGP-1M" />
+              </Field>
+              <Field label="Loại gói">
+                <select
+                  aria-label="Loại gói"
+                  value={form.plan_type}
+                  onChange={(e) => set("plan_type", e.target.value)}
+                  className={`${fieldClass} h-10`}
+                >
+                  <option value="">(Không ghi)</option>
+                  {Object.entries(PLAN_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Thời hạn">
+                <Input value={form.duration_label} onChange={(e) => set("duration_label", e.target.value)} placeholder="1 tháng" />
+              </Field>
+              <Field label="Giá từ (VND)">
                 <Input
-                  value={String(quantity)}
-                  onChange={(e) => setQuantity(Number(e.target.value || 0))}
                   inputMode="numeric"
+                  value={form.price_from_vnd}
+                  onChange={(e) => set("price_from_vnd", digits(e.target.value))}
+                  placeholder="89000"
                 />
-              </div>
-              <div>
-                <div className="mb-1 text-xs text-zinc-300">Giảm giá (%)</div>
+              </Field>
+              <Field label="Giá hãng (gạch ngang)">
                 <Input
-                  value={String(discount)}
-                  onChange={(e) => setDiscount(Math.max(0, Math.min(100, Number(e.target.value || 0))))}
                   inputMode="numeric"
+                  value={form.original_price_vnd}
+                  onChange={(e) => set("original_price_vnd", digits(e.target.value))}
+                  placeholder="500000"
                 />
-              </div>
+              </Field>
             </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Thể loại</div>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="h-10 w-full rounded-xl border border-white/10 bg-black/40 px-3 text-sm text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300/60"
-              >
-                <option value="">(Không)</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+            <Field label="Quyền lợi (mỗi dòng 1 ý, tối đa 3)">
+              <TextArea value={form.highlights} onChange={(e) => set("highlights", e.target.value)} />
+            </Field>
+            <Field label="Nhãn nổi bật">
+              <Input value={form.badge} onChange={(e) => set("badge", e.target.value)} placeholder="Bán chạy" />
+            </Field>
+            <div className="flex gap-6">
+              <Check label="Nổi bật" checked={form.is_featured} onChange={(v) => set("is_featured", v)} />
+              <Check label="Hiện trên web" checked={form.is_active} onChange={(v) => set("is_active", v)} />
             </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Giá (VND) — để trống/0 nếu chưa có giá</div>
-              <Input
-                value={String(price)}
-                onChange={(e) => setPrice(Math.max(0, Number(e.target.value || 0)))}
-                inputMode="numeric"
-              />
-            </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Ảnh (upload)</div>
-              <Input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
-              />
-              <div className="mt-1 text-xs text-zinc-500">
-                Nếu upload file, hệ thống sẽ tự cập nhật `image_url`.
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Ảnh URL (tuỳ chọn)</div>
-              <Input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
-            </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Mô tả (HTML)</div>
-              <textarea
-                value={descriptionHtml}
-                onChange={(e) => setDescriptionHtml(e.target.value)}
-                className="min-h-40 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-300/60"
-              />
-            </div>
-
-            <div>
-              <div className="mb-1 text-xs text-zinc-300">Tính năng nổi bật</div>
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <Input
-                    value={newFeature}
-                    onChange={(e) => setNewFeature(e.target.value)}
-                    placeholder="Nhập tính năng..."
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && newFeature.trim()) {
-                        e.preventDefault();
-                        setFeatures([...features, newFeature.trim()]);
-                        setNewFeature("");
-                      }
-                    }}
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      if (newFeature.trim()) {
-                        setFeatures([...features, newFeature.trim()]);
-                        setNewFeature("");
-                      }
-                    }}
-                  >
-                    Thêm
-                  </Button>
-                </div>
-                {features.length > 0 && (
-                  <div className="space-y-1 rounded-xl border border-white/10 bg-black/20 p-2">
-                    {features.map((f, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between rounded-lg bg-white/5 px-2 py-1 text-sm text-zinc-200"
-                      >
-                        <span>{f}</span>
-                        <button
-                          onClick={() => setFeatures(features.filter((_, i) => i !== idx))}
-                          className="text-xs text-lacquer-300 hover:text-lacquer-200"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {error ? (
-              <div className="rounded-xl border border-lacquer-400/30 bg-lacquer-500/10 px-3 py-2 text-xs text-lacquer-200">
-                {error}
-              </div>
-            ) : null}
-
-            <Button className="w-full" onClick={() => void onSave()} disabled={!canSave || saving}>
-              {saving ? (
+            <Notice error={table.error} />
+            <Button className="w-full" type="submit" disabled={!form.name.trim() || table.busy}>
+              {table.busy ? (
                 <>
                   <Spinner /> Đang lưu…
                 </>
@@ -372,10 +245,9 @@ export default function Page() {
                 "Lưu"
               )}
             </Button>
-          </div>
+          </form>
         </Card>
       </div>
     </div>
   );
 }
-

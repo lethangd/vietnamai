@@ -2,47 +2,65 @@
 
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Spinner } from "@/components/ui/Spinner";
-import { useRouter } from "next/navigation";
+import { adminGetSchemaStatus } from "@/lib/supabase/adminQueries";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+
+const NAV = [
+  { href: "/admin", label: "Tổng quan" },
+  { href: "/admin/products", label: "Sản phẩm" },
+  { href: "/admin/categories", label: "AI (danh mục)" },
+  { href: "/admin/settings", label: "Cài đặt web" },
+  { href: "/admin/testimonials", label: "Ảnh phản hồi" },
+  { href: "/admin/orders", label: "Đơn hàng", adminOnly: true },
+  { href: "/admin/attendance", label: "Chấm công (quản lý)", adminOnly: true },
+  { href: "/admin/staff", label: "Tài khoản staff", adminOnly: true }
+];
+
+function clearSession() {
+  localStorage.removeItem("vietnamai_admin_token");
+  localStorage.removeItem("vietnamai_admin_expires");
+  localStorage.removeItem("vietnamai_admin_role");
+}
 
 /**
  * Client-side admin authentication wrapper
- * Kiểm tra JWT token trong localStorage
+ * Kiểm tra JWT token trong localStorage (quyền thật được kiểm tra ở API)
  */
 export function AdminProtectedWrapper({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const pathname = usePathname();
+  const [role, setRole] = useState<string | null>(null);
+  const [migration, setMigration] = useState<string | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem("vietnamai_admin_token");
     const expires = localStorage.getItem("vietnamai_admin_expires");
-    
-    if (!token || !expires) {
+
+    if (!token || !expires || parseInt(expires, 10) <= Date.now()) {
+      clearSession();
       router.replace("/admin/login");
       return;
     }
-    
-    const expTime = parseInt(expires, 10);
-    if (expTime <= Date.now()) {
-      // Token hết hạn
-      localStorage.removeItem("vietnamai_admin_token");
-      localStorage.removeItem("vietnamai_admin_expires");
-      router.replace("/admin/login");
-      return;
-    }
-    
-    setIsAuthenticated(true);
-    setIsLoading(false);
+
+    setRole(localStorage.getItem("vietnamai_admin_role") ?? "admin");
+    adminGetSchemaStatus()
+      .then((status) => setMigration(status && !status.migrated ? status.file : null))
+      .catch(() => setMigration(null));
   }, [router]);
 
+  const forbidden = role === "staff" && NAV.some((n) => n.adminOnly && pathname.startsWith(n.href));
+
+  useEffect(() => {
+    if (forbidden) router.replace("/admin");
+  }, [forbidden, router]);
+
   function handleLogout() {
-    localStorage.removeItem("vietnamai_admin_token");
-    localStorage.removeItem("vietnamai_admin_expires");
+    clearSession();
     router.replace("/admin/login");
   }
 
-  if (isLoading) {
+  if (!role || forbidden) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black">
         <div className="flex items-center gap-2 text-sm text-zinc-300">
@@ -52,24 +70,18 @@ export function AdminProtectedWrapper({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!isAuthenticated) {
-    return null;
-  }
-
   return (
     <DashboardShell
-      title="Admin"
-      nav={[
-        { href: "/admin", label: "Tổng quan" },
-        { href: "/admin/products", label: "Sản phẩm" },
-        { href: "/admin/categories", label: "Thể loại" },
-        { href: "/admin/settings", label: "Cài đặt (Zalo/Tele/Giảm giá)" },
-        { href: "/admin/orders", label: "Đơn hàng" },
-        { href: "/admin/attendance", label: "Chấm công (quản lý)" },
-        { href: "/admin/staff", label: "Tài khoản staff" },
-      ]}
+      title={role === "staff" ? "Quản trị (staff)" : "Admin"}
+      nav={NAV.filter((n) => role !== "staff" || !n.adminOnly)}
       onLogout={handleLogout}
     >
+      {migration ? (
+        <div role="alert" className="mb-4 rounded-xl border border-gold-400/40 bg-gold-400/10 p-4 text-sm text-gold-100">
+          Database chưa được nâng cấp lên v1 nên chưa lưu được sản phẩm và cấu hình. Hãy chạy file{" "}
+          <code className="font-mono">{migration}</code> trong Supabase SQL Editor rồi tải lại trang.
+        </div>
+      ) : null}
       {children}
     </DashboardShell>
   );

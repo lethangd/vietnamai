@@ -1,36 +1,27 @@
-"use client";
+import Image from "next/image";
+import { cn } from "@/lib/cn";
 
-/**
- * HomeBackground - phủ trống đồng toàn bộ Home
- * Dùng CSS background-image trực tiếp (theo Context7) để opacity hoạt động đúng
- */
-export function HomeBackground() {
+/** Dùng chung để mọi nơi tải lại đúng một file ảnh */
+export const DRUM_IMAGE = {
+  src: "/images/drum-bg.webp",
+  sizes: "(max-width: 767px) 150vw, 100vw",
+  quality: 65
+};
+
+/** Nền trống đồng Đông Sơn cố định phía sau trang. `subtle` cho trang nhiều chữ. */
+export function HomeBackground({ subtle = false }: { subtle?: boolean }) {
   return (
-    <>
-      {/* Drum background - LAYER ĐẦU TIÊN, opacity cao để THẤY RÕ */}
-      <div 
-        className="pointer-events-none fixed inset-0 -z-0 overflow-hidden"
-        style={{
-          backgroundImage: "url('/images/drum-background.png')",
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-          backgroundAttachment: "fixed",
-          opacity: 0.52,
-          filter: "blur(0.8px)",
-          mixBlendMode: "luminosity",
-        }}
+    <div aria-hidden="true" data-testid="drum-background" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <Image
+        {...DRUM_IMAGE}
+        alt=""
+        fill
+        loading="eager"
+        fetchPriority="low"
+        className={cn("object-cover", subtle ? "opacity-25" : "opacity-[0.52]")}
       />
-
-      {/* Base gradient NHẸ (đỏ → đen) - overlay sau */}
-      <div className="pointer-events-none fixed inset-0 -z-0 bg-gradient-to-b from-lacquer-950/25 via-black/40 to-black/70" />
-
-      {/* Vignette CỰC NHẸ chỉ ở mép */}
-      <div className="pointer-events-none fixed inset-0 -z-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,transparent_65%,rgba(0,0,0,0.3)_92%)]" />
-      
-      {/* Golden light nhẹ bên phải */}
-      <div className="pointer-events-none fixed inset-0 -z-0 bg-[radial-gradient(circle_at_72%_32%,rgba(255,215,0,0.06)_0%,transparent_42%)]" />
-    </>
+      {/* Gộp ba lớp phủ (ánh vàng bên phải, tối mép, đỏ → đen) vào một phần tử cho nhẹ */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_72%_32%,rgba(255,215,0,0.06)_0%,transparent_42%),radial-gradient(ellipse_at_center,transparent_0%,transparent_65%,rgba(0,0,0,0.3)_92%),linear-gradient(to_bottom,rgba(76,5,25,0.25),rgba(0,0,0,0.4),rgba(0,0,0,0.7))]" />
+    </div>
   );
 }
-

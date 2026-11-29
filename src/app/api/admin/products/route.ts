@@ -1,44 +1,32 @@
-import { requireAdmin } from "@/lib/admin/requireAdmin";
-import { getSupabaseServiceClient } from "@/lib/supabase/serviceClient";
-import { NextResponse } from "next/server";
+import { field, InputError } from "@/lib/admin/api";
+import { contentRoutes } from "@/lib/admin/crud";
 
-export async function GET() {
-  if (!(await requireAdmin())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const supabase = getSupabaseServiceClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select(
-      "id, name, slug, quantity, category_id, price_vnd, discount_percent, description_html, image_url, image_path, features, created_at, updated_at"
-    )
-    .order("created_at", { ascending: false })
-    .limit(500);
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ data });
-}
-
-export async function POST(req: Request) {
-  if (!(await requireAdmin())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await req.json().catch(() => null)) as any;
-  const supabase = getSupabaseServiceClient();
-  const { data, error } = await supabase
-    .from("products")
-    .upsert(body, { onConflict: "id" })
-    .select(
-      "id, name, slug, quantity, category_id, price_vnd, discount_percent, description_html, image_url, image_path, features, created_at, updated_at"
-    )
-    .maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ data });
-}
-
-export async function DELETE(req: Request) {
-  if (!(await requireAdmin())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const url = new URL(req.url);
-  const id = url.searchParams.get("id");
-  if (!id) return NextResponse.json({ error: "missing id" }, { status: 400 });
-  const supabase = getSupabaseServiceClient();
-  const { error } = await supabase.from("products").delete().eq("id", id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json({ ok: true });
-}
-
+export const { GET, POST, DELETE } = contentRoutes({
+  table: "products",
+  order: { column: "created_at", ascending: false },
+  requiredOnCreate: ["name", "slug"],
+  schema: {
+    name: field.required,
+    slug: field.slug,
+    category_id: field.text,
+    code: field.text,
+    plan_type: (value) => {
+      const type = field.text(value);
+      if (type && !["private", "shared", "api"].includes(type)) throw new InputError("Loại gói không hợp lệ");
+      return type;
+    },
+    duration_label: field.text,
+    price_from_vnd: field.price,
+    original_price_vnd: field.price,
+    highlights: (value) => {
+      if (!Array.isArray(value)) throw new InputError("Quyền lợi không hợp lệ");
+      const items = value.map((item) => String(item).trim()).filter(Boolean);
+      if (items.length > 3) throw new InputError("Tối đa 3 dòng quyền lợi");
+      return items;
+    },
+    badge: field.text,
+    is_featured: field.bool,
+    is_active: field.bool,
+    sort_order: field.int
+  }
+});

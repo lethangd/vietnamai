@@ -39,6 +39,7 @@ export default function Page() {
         error?: string;
         token?: string;
         expiresAt?: number;
+        role?: string;
       } | null;
       
       if (!res.ok || !data?.ok) {
@@ -50,6 +51,7 @@ export default function Page() {
       if (data.token && data.expiresAt) {
         localStorage.setItem("vietnamai_admin_token", data.token);
         localStorage.setItem("vietnamai_admin_expires", data.expiresAt.toString());
+        localStorage.setItem("vietnamai_admin_role", data.role ?? "admin");
       }
       
       router.replace("/admin");
@@ -63,37 +65,43 @@ export default function Page() {
   return (
     <main className="mx-auto w-full max-w-md px-4 py-12 md:py-16">
       <Card className="p-6">
-        <div className="text-lg font-semibold text-zinc-50">Admin Login</div>
+        <h1 className="text-lg font-semibold text-zinc-50">Đăng nhập quản trị</h1>
         <div className="mt-1 text-sm text-zinc-300">
-          Admin đăng nhập bằng <span className="text-gold-200">ENV</span> (không dùng Supabase Auth).
+          Dành cho chủ shop và staff được cấp quyền sửa web.
         </div>
 
-        <div className="mt-6 space-y-3">
+        <form
+          className="mt-6 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
           <div>
             <div className="mb-1 text-xs text-zinc-300">Email</div>
-            <Input value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input type="email" autoComplete="username" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div>
             <div className="mb-1 text-xs text-zinc-300">Mật khẩu</div>
-            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input type="password" autoComplete="current-password" aria-label="Mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
 
           {err ? (
-            <div className="rounded-xl border border-lacquer-400/30 bg-lacquer-500/10 px-3 py-2 text-xs text-lacquer-200">
+            <div role="alert" className="rounded-xl border border-lacquer-400/30 bg-lacquer-500/10 px-3 py-2 text-xs text-lacquer-200">
               {err}
             </div>
           ) : null}
 
-          <Button className="w-full" size="lg" onClick={() => void submit()} disabled={busy}>
+          <Button className="w-full" size="lg" type="submit" disabled={busy}>
             {busy ? (
               <>
                 <Spinner className="h-4 w-4" /> Đang đăng nhập…
               </>
             ) : (
-              "Đăng nhập Admin"
+              "Đăng nhập"
             )}
           </Button>
-        </div>
+        </form>
       </Card>
     </main>
   );
