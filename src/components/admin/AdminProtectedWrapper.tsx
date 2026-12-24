@@ -10,6 +10,7 @@ const NAV = [
   { href: "/admin", label: "Tổng quan" },
   { href: "/admin/products", label: "Sản phẩm" },
   { href: "/admin/categories", label: "AI (danh mục)" },
+  { href: "/admin/market-radar", label: "Market Radar" },
   { href: "/admin/settings", label: "Cài đặt web" },
   { href: "/admin/testimonials", label: "Ảnh phản hồi" },
   { href: "/admin/orders", label: "Đơn hàng", adminOnly: true },

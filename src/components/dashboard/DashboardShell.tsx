@@ -52,7 +52,7 @@ export function DashboardShell({
           </nav>
         </aside>
 
-        <section>{children}</section>
+        <section className="min-w-0">{children}</section>
       </div>
     </main>
   );
