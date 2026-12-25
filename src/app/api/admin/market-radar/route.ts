@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const input = await request.json().catch(() => null);
   const parsed = radarAction.safeParse(input);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Chọn từ 1 đến 30 nguồn và nhập tên mặt hàng hợp lệ." }, { status: 400 });
+    return NextResponse.json({ error: "Chọn ít nhất một nguồn và nhập tên mặt hàng hợp lệ." }, { status: 400 });
   }
   const payload = parsed.data.action === "scan"
     ? { ...parsed.data, sources: Array.from(new Set(parsed.data.sources)) }
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   const timeout = setTimeout(() => {
     timedOut = true;
     worker.kill();
-  }, 15 * 60_000);
+  }, 2 * 60 * 60_000);
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {

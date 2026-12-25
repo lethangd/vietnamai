@@ -2,10 +2,10 @@ import { getSupabaseServiceClient } from "@/lib/supabase/serviceClient";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-const sourceId = z.string().max(150).regex(/^(?:-[1-9]\d{0,19}|topic:https:\/\/t\.me\/(?:[a-z][a-z0-9_]{3,31}|c\/[1-9]\d*)\/[1-9]\d*)$/i);
+const sourceId = z.string().max(150).regex(/^(?:-?[1-9]\d{0,19}|topic:https:\/\/t\.me\/(?:[a-z][a-z0-9_]{3,31}|c\/[1-9]\d*)\/[1-9]\d*)$/i);
 export const radarAction = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("list") }),
-  z.object({ action: z.literal("scan"), product: z.string().trim().min(2).max(100), sources: z.array(sourceId).min(1).max(30) })
+  z.object({ action: z.literal("list"), includePrivate: z.boolean().optional() }),
+  z.object({ action: z.literal("scan"), product: z.string().trim().min(2).max(100), sources: z.array(sourceId).min(1) })
 ]);
 
 const nonNegative = z.number().int().nonnegative();

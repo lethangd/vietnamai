@@ -14,12 +14,11 @@ import { useCallback, useRef, useState } from "react";
 type Source = { id: string; name: string };
 type Report = { type: "report"; scanned: number; total: number; matches: number; offers: Offer[]; failures: { name: string; error: string }[] };
 type Event = Report | { type: "error"; message: string }
-  | { type: "catalog"; sources: Source[]; defaults: string[] }
+  | { type: "catalog"; sources: Source[]; includePrivate?: boolean }
   | { type: "progress"; name: string; completed: number; total: number };
 
 const SUGGESTIONS = ["ChatGPT Plus", "CapCut Pro", "Claude Pro", "Gemini Pro", "Canva Pro"];
 const TOPIC = /^https:\/\/t\.me\/(?:[a-z][a-z0-9_]{3,31}|c\/[1-9]\d*)\/[1-9]\d*\/?$/i;
-const MAX_SOURCES = 30;
 const RADAR_API = "/api/admin/market-radar";
 
 async function readRadarJob(jobId: string, onEvent: (event: Event) => void, onStatus: (status: string) => void) {
@@ -31,7 +30,7 @@ async function readRadarJob(jobId: string, onEvent: (event: Event) => void, onSt
     return data;
   }
   onStatus("Đang gửi yêu cầu tới bộ quét…");
-  const deadline = Date.now() + 17 * 60_000;
+  const deadline = Date.now() + 125 * 60_000;
   while (Date.now() < deadline) {
     const job = await read<{ state: string; progress: Event | null; result: Event | null; parts: number }>(url);
     if (job.state === "done" && job.result) {
@@ -109,6 +108,7 @@ export default function MarketRadarPage() {
   const [connection, setConnection] = useState<RadarSelection | null>(null);
   const [connectionReady, setConnectionReady] = useState(false);
   const previousConnection = useRef("direct");
+  const selectedIds = new Set(selected);
   const visible = sources.filter((source) => source.name.toLowerCase().includes(sourceSearch.trim().toLowerCase()));
 
   const changeConnection = useCallback((selection: RadarSelection | null, ready: boolean) => {
@@ -126,19 +126,23 @@ export default function MarketRadarPage() {
     }
   }, []);
 
-  async function loadSources() {
+  async function loadSources(includePrivate: boolean) {
     setBusy("list");
     setError("");
     try {
-      await requestRadar({ action: "list", selection: connection ?? undefined }, (event) => {
+      await requestRadar({ action: "list", includePrivate, selection: connection ?? undefined }, (event) => {
         if (event.type !== "catalog") return;
-        const nextSources = [...event.sources, ...sources.filter((source) => source.id.startsWith("topic:") &&
-          !event.sources.some((item) => item.id === source.id))];
+        if (includePrivate && !event.includePrivate) {
+          setError("Bộ quét cũ chỉ tải nhóm và kênh. Tải lại ZIP, giải nén và mở Chay-Worker-Radar.cmd trong thư mục mới để quét mọi hộp thoại.");
+        }
+        const ids = new Set(event.sources.map((source) => source.id));
+        const nextSources = [...event.sources, ...sources.filter((source) => source.id.startsWith("topic:") && !ids.has(source.id))];
         setSources(nextSources);
-        setSelected((saved) => sources.length ? saved.filter((id) => nextSources.some((item) => item.id === id)) : event.defaults);
+        const allSelected = includePrivate || sources.every((source) => selectedIds.has(source.id));
+        setSelected(nextSources.filter((source) => allSelected || selectedIds.has(source.id)).map((source) => source.id));
       }, setProgress);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không tải được danh sách nhóm Telegram.");
+      setError(cause instanceof Error ? cause.message : "Không tải được danh sách hộp thoại Telegram.");
     } finally {
       setBusy(null);
       setProgress("");
@@ -152,10 +156,6 @@ export default function MarketRadarPage() {
       return;
     }
     const id = `topic:${link}`;
-    if (!selected.includes(id) && selected.length === MAX_SOURCES) {
-      setError("Bạn đã chọn 30 nguồn. Bỏ chọn một nguồn trước khi thêm topic.");
-      return;
-    }
     if (!sources.some((source) => source.id === id)) setSources([...sources, { id, name: link.slice(13) }]);
     if (!selected.includes(id)) setSelected([...selected, id]);
     setTopicLink("");
@@ -174,7 +174,7 @@ export default function MarketRadarPage() {
     setReportedProduct(query);
     try {
       await requestRadar({ action: "scan", product: query, sources: selected, selection: connection ?? undefined }, (update) => {
-        if (update.type === "progress") setProgress(`Nguồn ${update.completed + 1}/${update.total} · ${update.name}`);
+        if (update.type === "progress") setProgress(`Đã xử lý ${update.completed}/${update.total} nguồn · ${update.name}`);
         if (update.type === "report") setReport(update);
       }, setProgress);
     } catch (cause) {
@@ -209,20 +209,27 @@ export default function MarketRadarPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-medium text-zinc-100">Nguồn Telegram</h2>
-                <p className="text-sm text-zinc-400">Đã chọn {selected.length}/{MAX_SOURCES} nguồn</p>
+                {sources.length > 0 && <p className="text-sm text-zinc-400">Đã chọn {selected.length}/{sources.length} nguồn</p>}
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={() => void loadSources()} disabled={!!busy || !connectionReady}>
-                {busy === "list" ? <Spinner /> : null} {sources.length ? "Tải lại nguồn" : "Tải nhóm và kênh"}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {busy === "list" ? <Spinner /> : null}
+                <Button type="button" variant="outline" size="sm" onClick={() => void loadSources(false)} disabled={!!busy || !connectionReady}>
+                  Tải nhóm và kênh
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => void loadSources(true)} disabled={!!busy || !connectionReady}>
+                  Tải mọi hộp thoại
+                </Button>
+              </div>
             </div>
+            <p className="text-xs text-zinc-400">Tải mọi hộp thoại sẽ chọn cả nhóm, kênh, chat riêng và bot. Báo giá khớp sẽ được gửi về VietNamAI.</p>
             {sources.length ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <input aria-label="Tìm nguồn" className={`${fieldClass} h-9 min-w-48 flex-1`} value={sourceSearch} disabled={!!busy}
-                    placeholder="Tìm nhóm, kênh hoặc topic" onChange={(event) => setSourceSearch(event.target.value)} />
-                  <Button type="button" variant="outline" size="sm" disabled={!!busy || selected.length >= Math.min(sources.length, MAX_SOURCES)}
-                    onClick={() => setSelected((saved) => [...new Set([...saved, ...sources.map((source) => source.id)])].slice(0, MAX_SOURCES))}>
-                    {sources.length > MAX_SOURCES ? `Chọn tối đa ${MAX_SOURCES}` : "Chọn tất cả"}
+                    placeholder="Tìm hộp thoại hoặc topic" onChange={(event) => setSourceSearch(event.target.value)} />
+                  <Button type="button" variant="outline" size="sm" disabled={!!busy || selected.length === sources.length}
+                    onClick={() => setSelected(sources.map((source) => source.id))}>
+                    Chọn tất cả
                   </Button>
                   <Button type="button" variant="ghost" size="sm" disabled={!!busy || !selected.length}
                     onClick={() => setSelected([])}>Bỏ chọn tất cả</Button>
@@ -230,10 +237,10 @@ export default function MarketRadarPage() {
                 <div className="max-h-56 overflow-y-auto rounded-xl border border-white/10 px-3 py-1">
                   {visible.map((source) => (
                     <label key={source.id} className="flex min-h-9 items-center gap-2 border-b border-white/5 py-1.5 text-sm text-zinc-200 last:border-0">
-                      <input type="checkbox" className="size-4 shrink-0 accent-amber-400" checked={selected.includes(source.id)}
-                        disabled={!!busy || (selected.length >= MAX_SOURCES && !selected.includes(source.id))}
+                      <input type="checkbox" className="size-4 shrink-0 accent-amber-400" checked={selectedIds.has(source.id)}
+                        disabled={!!busy}
                         onChange={(event) => setSelected(event.target.checked ? [...selected, source.id] : selected.filter((id) => id !== source.id))} />
-                      <span className="break-words">{source.name}</span>
+                      <span className="break-words">{source.name}{/^\d+$/.test(source.id) && <span className="text-zinc-400"> · Chat riêng</span>}</span>
                     </label>
                   ))}
                   {!visible.length ? <p className="py-2 text-sm text-zinc-500">Không có nguồn khớp từ khóa.</p> : null}

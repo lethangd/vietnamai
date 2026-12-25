@@ -2,6 +2,8 @@
 
 Mở **VietNamAI → Admin → Market Radar**. Bạn kết nối bộ quét và đăng nhập Telegram trên Windows. Sau đó bạn chọn mặt hàng, nguồn và tài khoản ngay trên web. Giữ máy có mạng, không để máy ngủ và giữ cửa sổ bộ quét mở trong lúc quét.
 
+**Nếu đã dùng bản cũ**, đợi lượt quét đang chạy hoàn tất, đóng CMD cũ, tải ZIP mới rồi giải nén vào một thư mục mới. Mở `Chay-Worker-Radar.cmd` trong thư mục đó. Trên cùng tài khoản Windows, bộ quét sẽ dùng lại kết nối và các phiên Telegram còn hiệu lực.
+
 ## Lần đầu trên máy Windows
 
 1. Trong Market Radar, bấm **Tải bộ quét Windows (.zip)**. Trong thư mục Tải xuống, nhấp chuột phải vào ZIP, chọn **Extract All / Giải nén tất cả** rồi mở thư mục đã giải nén. Gói có PDF minh họa từng bước.
@@ -21,8 +23,8 @@ Nếu máy từng chạy bộ quét và đã lưu phiên, tài khoản trước 
 ## Quét giá trên web
 
 1. Mở `Chay-Worker-Radar.cmd` nếu cửa sổ bộ quét đã đóng. Nếu cửa sổ kết nối lần đầu vẫn đang mở, có thể dùng luôn cửa sổ đó. Mỗi tài khoản Windows chỉ cần chạy một cửa sổ bộ quét.
-2. Chọn tài khoản Telegram, bấm **Tải nhóm và kênh**, rồi chọn các nhóm, kênh hoặc topic cần đọc. Có thể bấm **Chọn tất cả** hoặc **Chọn tối đa 30**. Chỉ các nguồn tài khoản đang chọn có quyền đọc mới trả được dữ liệu.
-3. Chọn mặt hàng, ví dụ **CapCut Pro**, rồi bấm **Quét và tìm giá**. Bộ quét đọc báo giá trong 7 ngày gần nhất ở tối đa 30 nguồn.
+2. Chọn tài khoản Telegram và bấm **Tải mọi hộp thoại** để tải và chọn toàn bộ nhóm, kênh, chat riêng và bot mà tài khoản đọc được. Nếu chỉ cần nhóm và kênh, bấm **Tải nhóm và kênh**. Bạn có thể bỏ chọn từng nguồn hoặc bấm **Chọn tất cả**. Kiểm tra số nguồn đã chọn trước khi quét.
+3. Chọn mặt hàng, ví dụ **CapCut Pro**, rồi bấm **Quét và tìm giá**. Bộ quét đọc tối đa 4 nguồn cùng lúc, tìm báo giá trong 7 ngày gần nhất và gửi các báo giá khớp về VietNamAI. Nguồn có tin mới nhất cũ hơn 7 ngày được tính là đã kiểm tra. Khi Telegram yêu cầu chờ, bộ quét sẽ tự tiếp tục sau thời gian đó.
 4. Trong kết quả, chọn loại tiền, thời hạn và tình trạng bảo hành để so sánh các gói tương đương. Xem các ô tổng hợp giá, sắp xếp danh sách và bấm **Mở bài gốc** để đối chiếu điều kiện bảo hành do người bán ghi.
 
 ## Khi gặp lỗi
